@@ -1005,7 +1005,7 @@ const HLJS = function(hljs) {
     highlightAll();
   }
 
-  themeManager.on('change', () => {
+  themeManager.on('apply', () => {
     rehighlightAll();
   });
 
@@ -1037,6 +1037,8 @@ const HLJS = function(hljs) {
     currentThemeName: themeManager.currentThemeName,
     onThemeChange: themeManager.on.bind(themeManager, 'change'),
     offThemeChange: themeManager.off.bind(themeManager, 'change'),
+    onThemeApply: themeManager.on.bind(themeManager, 'apply'),
+    offThemeApply: themeManager.off.bind(themeManager, 'apply'),
     onThemeRegister: themeManager.on.bind(themeManager, 'register'),
     offThemeRegister: themeManager.off.bind(themeManager, 'register'),
     onThemeUnregister: themeManager.on.bind(themeManager, 'unregister'),

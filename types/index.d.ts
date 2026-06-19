@@ -54,7 +54,12 @@ declare module 'highlight.js' {
         wasCurrent: boolean
     }
 
+    export interface ThemeApplyEvent {
+        theme: ThemeDefinition
+    }
+
     export type ThemeChangeListener = (event: ThemeChangeEvent) => void
+    export type ThemeApplyListener = (event: ThemeApplyEvent) => void
     export type ThemeRegisterListener = (event: ThemeRegisterEvent) => void
     export type ThemeUnregisterListener = (event: ThemeUnregisterEvent) => void
 
@@ -78,7 +83,7 @@ declare module 'highlight.js' {
         inherit: <T>(original: T, ...args: Record<string, any>[]) => T
         addPlugin: (plugin: HLJSPlugin) => void
         removePlugin: (plugin: HLJSPlugin) => void
-        setTheme: (name: string) => ThemeDefinition
+        setTheme: (name: string) => ThemeDefinition | Promise<ThemeDefinition>
         registerTheme: (name: string, definition: string | Partial<ThemeDefinition>) => ThemeDefinition
         unregisterTheme: (name: string) => boolean
         listThemes: () => string[]
@@ -86,6 +91,8 @@ declare module 'highlight.js' {
         currentThemeName: () => string
         onThemeChange: (callback: ThemeChangeListener) => void
         offThemeChange: (callback: ThemeChangeListener) => void
+        onThemeApply: (callback: ThemeApplyListener) => void
+        offThemeApply: (callback: ThemeApplyListener) => void
         onThemeRegister: (callback: ThemeRegisterListener) => void
         offThemeRegister: (callback: ThemeRegisterListener) => void
         onThemeUnregister: (callback: ThemeUnregisterListener) => void

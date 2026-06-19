@@ -332,7 +332,7 @@ describe('theme manager', () => {
   });
 
   describe('auto rehighlight on theme change', () => {
-    it('should rehighlight all code blocks when theme changes', () => {
+    it('should rehighlight all code blocks when theme CSS applies', () => {
       if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
       const { JSDOM } = require('jsdom');
@@ -352,8 +352,13 @@ describe('theme manager', () => {
       global.document = dom.window.document;
       global.window = dom.window;
       global.HTMLElement = dom.window.HTMLElement;
+      global.HTMLStyleElement = dom.window.HTMLStyleElement;
 
       try {
+        hljs.registerTheme('inline-test-theme', {
+          styleText: '.hljs { background: #000; }'
+        });
+
         hljs.highlightAll();
 
         const blocks = document.querySelectorAll('pre code');
@@ -362,23 +367,22 @@ describe('theme manager', () => {
           block.innerHTML.should.containEql('hljs');
         });
 
-        const initialHTML = blocks[0].innerHTML;
-        should(initialHTML).containEql('hljs');
-
-        hljs.setTheme('monokai');
+        hljs.setTheme('inline-test-theme');
 
         blocks.forEach(block => {
           block.dataset.highlighted.should.equal('yes');
           block.innerHTML.should.containEql('hljs');
         });
       } finally {
+        hljs.unregisterTheme('inline-test-theme');
         delete global.document;
         delete global.window;
         delete global.HTMLElement;
+        delete global.HTMLStyleElement;
       }
     });
 
-    it('should clear dataset.highlighted before rehighlighting', () => {
+    it('should clear dataset.highlighted before rehighlighting on apply', () => {
       if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
       const { JSDOM } = require('jsdom');
@@ -396,10 +400,13 @@ describe('theme manager', () => {
       global.HTMLElement = dom.window.HTMLElement;
 
       try {
+        hljs.registerTheme('clear-test-theme', {
+          styleText: '.hljs { color: #fff; }'
+        });
+
         hljs.highlightAll();
         const block = document.querySelector('pre code');
-        const originalHighlighted = block.dataset.highlighted;
-        should(originalHighlighted).equal('yes');
+        block.dataset.highlighted.should.equal('yes');
 
         let cleared = false;
         const originalHighlightElement = hljs.highlightElement;
@@ -410,11 +417,12 @@ describe('theme manager', () => {
           return originalHighlightElement.call(hljs, el);
         };
 
-        hljs.setTheme('github');
+        hljs.setTheme('clear-test-theme');
         cleared.should.be.true();
 
         hljs.highlightElement = originalHighlightElement;
       } finally {
+        hljs.unregisterTheme('clear-test-theme');
         delete global.document;
         delete global.window;
         delete global.HTMLElement;
@@ -439,7 +447,10 @@ describe('theme manager', () => {
       global.HTMLElement = dom.window.HTMLElement;
 
       try {
-        hljs.setTheme('default');
+        hljs.registerTheme('same-theme-a', { styleText: '.hljs {}' });
+        hljs.registerTheme('same-theme-b', { styleText: '.hljs {}' });
+
+        hljs.setTheme('same-theme-a');
         hljs.highlightAll();
 
         let highlightCallCount = 0;
@@ -449,17 +460,223 @@ describe('theme manager', () => {
           return originalHighlightAll.call(hljs);
         };
 
-        hljs.setTheme('default');
+        hljs.setTheme('same-theme-a');
         highlightCallCount.should.equal(0);
 
-        hljs.setTheme('github');
+        hljs.setTheme('same-theme-b');
         highlightCallCount.should.be.greaterThan(0);
 
         hljs.highlightAll = originalHighlightAll;
       } finally {
+        hljs.unregisterTheme('same-theme-a');
+        hljs.unregisterTheme('same-theme-b');
         delete global.document;
         delete global.window;
         delete global.HTMLElement;
+      }
+    });
+  });
+
+  describe('.onThemeApply() / .offThemeApply()', () => {
+    it('should trigger apply event when CSS link loads', () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+      const { JSDOM } = require('jsdom');
+      const dom = new JSDOM(`
+        <!DOCTYPE html>
+        <html>
+        <head></head>
+        <body></body>
+        </html>
+      `);
+
+      global.document = dom.window.document;
+      global.window = dom.window;
+      global.HTMLElement = dom.window.HTMLElement;
+
+      try {
+        let applyCount = 0;
+        const handler = () => { applyCount++; };
+        hljs.onThemeApply(handler);
+
+        hljs.registerTheme('onload-test', { styleText: '.hljs {}' });
+        hljs.setTheme('onload-test');
+        applyCount.should.be.greaterThan(0);
+
+        hljs.offThemeApply(handler);
+        const prevCount = applyCount;
+        hljs.registerTheme('onload-test-2', { styleText: '.hljs {}' });
+        hljs.setTheme('onload-test-2');
+        applyCount.should.equal(prevCount);
+
+        hljs.unregisterTheme('onload-test');
+        hljs.unregisterTheme('onload-test-2');
+      } finally {
+        delete global.document;
+        delete global.window;
+        delete global.HTMLElement;
+      }
+    });
+
+    it('apply event should fire after old styles are removed', () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+      const { JSDOM } = require('jsdom');
+      const dom = new JSDOM(`
+        <!DOCTYPE html>
+        <html>
+        <head></head>
+        <body></body>
+        </html>
+      `);
+
+      global.document = dom.window.document;
+      global.window = dom.window;
+      global.HTMLElement = dom.window.HTMLElement;
+
+      try {
+        let eventThemeName = null;
+        const handler = (event) => {
+          eventThemeName = event.theme.name;
+        };
+        hljs.onThemeApply(handler);
+
+        hljs.registerTheme('apply-check-a', { styleText: '.hljs-a {}' });
+        hljs.registerTheme('apply-check-b', { styleText: '.hljs-b {}' });
+
+        hljs.setTheme('apply-check-a');
+        eventThemeName.should.equal('apply-check-a');
+
+        hljs.setTheme('apply-check-b');
+        eventThemeName.should.equal('apply-check-b');
+
+        const styles = document.querySelectorAll('style[data-highlightjs-theme]');
+        styles.length.should.equal(1);
+        styles[0].getAttribute('data-highlightjs-theme').should.equal('apply-check-b');
+
+        hljs.offThemeApply(handler);
+        hljs.unregisterTheme('apply-check-a');
+        hljs.unregisterTheme('apply-check-b');
+      } finally {
+        delete global.document;
+        delete global.window;
+        delete global.HTMLElement;
+      }
+    });
+  });
+
+  describe('CSS onload anti-flash mechanism', () => {
+    it('should keep old styles while new CSS is loading', () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+      const { JSDOM } = require('jsdom');
+      const dom = new JSDOM(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <link data-highlightjs-theme="old-theme" rel="stylesheet" href="old.css">
+        </head>
+        <body></body>
+        </html>
+      `);
+
+      global.document = dom.window.document;
+      global.window = dom.window;
+      global.HTMLElement = dom.window.HTMLElement;
+      global.HTMLLinkElement = dom.window.HTMLLinkElement;
+
+      try {
+        let newLinkOnload = null;
+        const originalCreateElement = document.createElement.bind(document);
+        document.createElement = function(tag) {
+          const el = originalCreateElement(tag);
+          if (tag.toLowerCase() === 'link') {
+            Object.defineProperty(el, 'onload', {
+              set(fn) { newLinkOnload = fn; },
+              get() { return newLinkOnload; }
+            });
+          }
+          return el;
+        };
+
+        hljs.setTheme('github');
+
+        const links = document.querySelectorAll('link[data-highlightjs-theme]');
+        links.length.should.be.greaterThanOrEqual(1);
+
+        const hasNewLink = Array.from(links).some(l =>
+          l.getAttribute('data-highlightjs-theme') === 'github'
+        );
+        hasNewLink.should.be.true();
+
+        should(typeof newLinkOnload).equal('function');
+
+        newLinkOnload();
+
+        const afterCleanupLinks = document.querySelectorAll('link[data-highlightjs-theme]');
+        afterCleanupLinks.length.should.equal(1);
+        afterCleanupLinks[0].getAttribute('data-highlightjs-theme').should.equal('github');
+
+        document.createElement = originalCreateElement;
+      } finally {
+        delete global.document;
+        delete global.window;
+        delete global.HTMLElement;
+        delete global.HTMLLinkElement;
+      }
+    });
+
+    it('setTheme should return Promise that resolves after CSS load', () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+      if (typeof Promise === 'undefined') return;
+
+      const { JSDOM } = require('jsdom');
+      const dom = new JSDOM(`
+        <!DOCTYPE html>
+        <html>
+        <head></head>
+        <body></body>
+        </html>
+      `);
+
+      global.document = dom.window.document;
+      global.window = dom.window;
+      global.HTMLElement = dom.window.HTMLElement;
+      global.HTMLLinkElement = dom.window.HTMLLinkElement;
+
+      try {
+        let storedOnload = null;
+        const originalCreateElement = document.createElement.bind(document);
+        document.createElement = function(tag) {
+          const el = originalCreateElement(tag);
+          if (tag.toLowerCase() === 'link') {
+            Object.defineProperty(el, 'onload', {
+              set(fn) { storedOnload = fn; },
+              get() { return storedOnload; }
+            });
+          }
+          return el;
+        };
+
+        const result = hljs.setTheme('monokai');
+        should(result instanceof Promise).be.true();
+
+        let resolvedTheme = null;
+        result.then(theme => { resolvedTheme = theme; });
+
+        should(resolvedTheme).be.null();
+
+        storedOnload();
+
+        return result.then(theme => {
+          should(theme).not.be.null();
+          theme.name.should.equal('monokai');
+        });
+      } finally {
+        delete global.document;
+        delete global.window;
+        delete global.HTMLElement;
+        delete global.HTMLLinkElement;
       }
     });
   });

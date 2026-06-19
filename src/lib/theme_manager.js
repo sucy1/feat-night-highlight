@@ -217,7 +217,7 @@ const ThemeManager = function() {
     const changed = previousName !== normalizedName;
 
     currentTheme = normalizedName;
-    applyTheme(theme);
+    const applyPromise = applyTheme(theme, previousTheme);
     savePersistentThemes();
 
     if (changed) {
@@ -229,33 +229,97 @@ const ThemeManager = function() {
       });
     }
 
+    if (typeof Promise !== 'undefined' && applyPromise instanceof Promise) {
+      return applyPromise.then(() => theme);
+    }
     return theme;
   }
 
-  function applyTheme(theme) {
+  function applyTheme(theme, previousTheme) {
     if (typeof document === 'undefined') return;
 
     const head = document.head || document.getElementsByTagName('head')[0];
     if (!head) return;
 
-    const existingLinks = document.querySelectorAll('link[data-highlightjs-theme], style[data-highlightjs-theme]');
-    existingLinks.forEach(link => link.parentNode && link.parentNode.removeChild(link));
-
     if (theme.styleText) {
+      const existingLinks = document.querySelectorAll('link[data-highlightjs-theme], style[data-highlightjs-theme]');
+      existingLinks.forEach(link => link.parentNode && link.parentNode.removeChild(link));
+
       const styleEl = document.createElement('style');
       styleEl.setAttribute('data-highlightjs-theme', theme.name);
       styleEl.textContent = theme.styleText;
       head.appendChild(styleEl);
-    } else if (theme.path) {
-      const linkEl = document.createElement('link');
-      linkEl.setAttribute('rel', 'stylesheet');
-      linkEl.setAttribute('data-highlightjs-theme', theme.name);
-      linkEl.setAttribute('href', theme.path);
-      if (theme.path.startsWith('data:')) {
-        linkEl.setAttribute('type', 'text/css');
+      return;
+    }
+
+    if (!theme.path) return;
+
+    const linkEl = document.createElement('link');
+    linkEl.setAttribute('rel', 'stylesheet');
+    linkEl.setAttribute('data-highlightjs-theme', theme.name);
+    linkEl.setAttribute('href', theme.path);
+    if (theme.path.startsWith('data:')) {
+      linkEl.setAttribute('type', 'text/css');
+    }
+
+    let isReady = false;
+
+    const cleanup = () => {
+      if (isReady) return;
+      isReady = true;
+
+      const oldLinks = document.querySelectorAll(
+        'link[data-highlightjs-theme][data-highlightjs-theme!="' + theme.name + '"], style[data-highlightjs-theme][data-highlightjs-theme!="' + theme.name + '"]'
+      );
+      oldLinks.forEach(link => link.parentNode && link.parentNode.removeChild(link));
+
+      fire('apply', { theme });
+    };
+
+    const supportsOnload = 'onload' in linkEl;
+
+    if (supportsOnload) {
+      linkEl.onload = cleanup;
+      linkEl.onerror = cleanup;
+    }
+
+    if (previousTheme && previousTheme.styleText) {
+      const oldStyle = document.querySelector(`style[data-highlightjs-theme="${previousTheme.name}"]`);
+      if (oldStyle) {
+        head.insertBefore(linkEl, oldStyle.nextSibling);
+      } else {
+        head.appendChild(linkEl);
       }
+    } else {
       head.appendChild(linkEl);
     }
+
+    if (!supportsOnload) {
+      setTimeout(cleanup, 0);
+      return;
+    }
+
+    if (typeof Promise === 'undefined') return;
+
+    return new Promise((resolve) => {
+      const originalOnload = linkEl.onload;
+      const originalOnerror = linkEl.onerror;
+
+      const done = () => {
+        if (originalOnload) originalOnload.call(linkEl);
+        resolve(theme);
+      };
+
+      linkEl.onload = done;
+      linkEl.onerror = done;
+
+      setTimeout(() => {
+        if (!isReady) {
+          cleanup();
+          resolve(theme);
+        }
+      }, 2000);
+    });
   }
 
   loadPersistentThemes();

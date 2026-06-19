@@ -38,6 +38,26 @@ declare module 'highlight.js' {
         description?: string
     }
 
+    export interface ThemeChangeEvent {
+        theme: ThemeDefinition
+        previousTheme: ThemeDefinition
+        themeName: string
+        previousThemeName: string
+    }
+
+    export interface ThemeRegisterEvent {
+        theme: ThemeDefinition
+    }
+
+    export interface ThemeUnregisterEvent {
+        theme: ThemeDefinition
+        wasCurrent: boolean
+    }
+
+    export type ThemeChangeListener = (event: ThemeChangeEvent) => void
+    export type ThemeRegisterListener = (event: ThemeRegisterEvent) => void
+    export type ThemeUnregisterListener = (event: ThemeUnregisterEvent) => void
+
     interface PublicApi {
         highlight(code: string, options: HighlightOptions): HighlightResult
         /** @deprecated use `highlight(code, {language: ..., ignoreIllegals: ...})` */
@@ -64,6 +84,13 @@ declare module 'highlight.js' {
         listThemes: () => string[]
         getTheme: (name: string) => ThemeDefinition | undefined
         currentThemeName: () => string
+        onThemeChange: (callback: ThemeChangeListener) => void
+        offThemeChange: (callback: ThemeChangeListener) => void
+        onThemeRegister: (callback: ThemeRegisterListener) => void
+        offThemeRegister: (callback: ThemeRegisterListener) => void
+        onThemeUnregister: (callback: ThemeUnregisterListener) => void
+        offThemeUnregister: (callback: ThemeUnregisterListener) => void
+        clearPersistentThemes: () => void
         debugMode: () => void
         safeMode: () => void
         versionString: string

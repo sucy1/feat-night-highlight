@@ -1,5 +1,6 @@
 /**
 @typedef {import('highlight.js').ThemeDefinition} ThemeDefinition
+@typedef {import('highlight.js').ThemeChangeEvent} ThemeChangeEvent
 @typedef {import('highlight.js').ThemeManager} ThemeManager
 */
 
@@ -27,9 +28,14 @@ const BUILTIN_THEMES = [
   'vs-dark', 'vs', 'vs2015', 'xcode', 'xt256'
 ];
 
+const STORAGE_KEY = 'hljs:custom:themes';
+const STORAGE_CURRENT_KEY = 'hljs:current:theme';
+
 const ThemeManager = function() {
   /** @type {Record<string, ThemeDefinition>} */
   const themes = Object.create(null);
+  /** @type {Record<string, Array<Function>>} */
+  const listeners = Object.create(null);
   let currentTheme = 'default';
 
   BUILTIN_THEMES.forEach(name => {
@@ -44,20 +50,107 @@ const ThemeManager = function() {
     return (name || '').toString().trim().toLowerCase().replace(/\.css$/, '');
   }
 
+  function safeLocalStorage() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const test = '__hljs_test__';
+        localStorage.setItem(test, test);
+        localStorage.removeItem(test);
+        return localStorage;
+      }
+    } catch (e) {
+    }
+    return null;
+  }
+
+  function savePersistentThemes() {
+    const storage = safeLocalStorage();
+    if (!storage) return;
+
+    const customThemes = Object.create(null);
+    Object.keys(themes).forEach(name => {
+      const theme = themes[name];
+      if (!theme.isBuiltin) {
+        customThemes[name] = Object.assign({}, theme);
+      }
+    });
+
+    try {
+      storage.setItem(STORAGE_KEY, JSON.stringify(customThemes));
+      storage.setItem(STORAGE_CURRENT_KEY, currentTheme);
+    } catch (e) {
+    }
+  }
+
+  function loadPersistentThemes() {
+    const storage = safeLocalStorage();
+    if (!storage) return;
+
+    try {
+      const saved = storage.getItem(STORAGE_KEY);
+      if (saved) {
+        const customThemes = JSON.parse(saved);
+        Object.keys(customThemes).forEach(name => {
+          const def = customThemes[name];
+          themes[name] = Object.assign({
+            name,
+            isBuiltin: false
+          }, def);
+        });
+      }
+
+      const savedCurrent = storage.getItem(STORAGE_CURRENT_KEY);
+      if (savedCurrent && themes[savedCurrent]) {
+        currentTheme = savedCurrent;
+      }
+    } catch (e) {
+    }
+  }
+
+  function on(event, callback) {
+    if (typeof callback !== 'function') return;
+    if (!listeners[event]) {
+      listeners[event] = [];
+    }
+    const index = listeners[event].indexOf(callback);
+    if (index === -1) {
+      listeners[event].push(callback);
+    }
+  }
+
+  function off(event, callback) {
+    if (!listeners[event]) return;
+    const index = listeners[event].indexOf(callback);
+    if (index !== -1) {
+      listeners[event].splice(index, 1);
+    }
+  }
+
+  function fire(event, data) {
+    if (!listeners[event]) return;
+    listeners[event].forEach(callback => {
+      try {
+        callback(data);
+      } catch (e) {
+      }
+    });
+  }
+
   function registerTheme(name, definition) {
     const normalizedName = normalizeName(name);
     if (!normalizedName) {
       throw new Error('Theme name cannot be empty');
     }
 
+    let theme;
     if (typeof definition === 'string') {
-      themes[normalizedName] = {
+      theme = {
         name: normalizedName,
         isBuiltin: false,
         path: definition
       };
     } else if (definition && typeof definition === 'object') {
-      themes[normalizedName] = Object.assign({
+      theme = Object.assign({
         name: normalizedName,
         isBuiltin: false
       }, definition);
@@ -65,7 +158,10 @@ const ThemeManager = function() {
       throw new Error('Theme definition must be a string path or an object');
     }
 
-    return themes[normalizedName];
+    themes[normalizedName] = theme;
+    savePersistentThemes();
+    fire('register', { theme });
+    return theme;
   }
 
   function unregisterTheme(name) {
@@ -73,12 +169,26 @@ const ThemeManager = function() {
     const theme = themes[normalizedName];
     if (theme && !theme.isBuiltin) {
       delete themes[normalizedName];
-      if (currentTheme === normalizedName) {
+      const wasCurrent = currentTheme === normalizedName;
+      if (wasCurrent) {
         currentTheme = 'default';
       }
+      savePersistentThemes();
+      fire('unregister', { theme, wasCurrent });
       return true;
     }
     return false;
+  }
+
+  function clearPersistentThemes() {
+    const storage = safeLocalStorage();
+    if (storage) {
+      try {
+        storage.removeItem(STORAGE_KEY);
+        storage.removeItem(STORAGE_CURRENT_KEY);
+      } catch (e) {
+      }
+    }
   }
 
   function getTheme(name) {
@@ -102,8 +212,23 @@ const ThemeManager = function() {
       throw new Error(`Theme '${name}' not found. Use registerTheme() to register custom themes.`);
     }
 
+    const previousName = currentTheme;
+    const previousTheme = themes[previousName];
+    const changed = previousName !== normalizedName;
+
     currentTheme = normalizedName;
     applyTheme(theme);
+    savePersistentThemes();
+
+    if (changed) {
+      fire('change', {
+        theme,
+        previousTheme,
+        themeName: normalizedName,
+        previousThemeName: previousName
+      });
+    }
+
     return theme;
   }
 
@@ -113,7 +238,7 @@ const ThemeManager = function() {
     const head = document.head || document.getElementsByTagName('head')[0];
     if (!head) return;
 
-    const existingLinks = document.querySelectorAll('link[data-highlightjs-theme]');
+    const existingLinks = document.querySelectorAll('link[data-highlightjs-theme], style[data-highlightjs-theme]');
     existingLinks.forEach(link => link.parentNode && link.parentNode.removeChild(link));
 
     if (theme.styleText) {
@@ -133,13 +258,18 @@ const ThemeManager = function() {
     }
   }
 
+  loadPersistentThemes();
+
   return {
     registerTheme,
     unregisterTheme,
     getTheme,
     listThemes,
     setTheme,
-    currentThemeName
+    currentThemeName,
+    on,
+    off,
+    clearPersistentThemes
   };
 };
 

@@ -3,7 +3,25 @@
 const hljs   = require('../../build');
 const should = require('should');
 
+const STORAGE_KEY = 'hljs:custom:themes';
+const STORAGE_CURRENT_KEY = 'hljs:current:theme';
+
 describe('theme manager', () => {
+  beforeEach(() => {
+    hljs.clearPersistentThemes();
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_CURRENT_KEY);
+    }
+  });
+
+  afterEach(() => {
+    hljs.clearPersistentThemes();
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_CURRENT_KEY);
+    }
+  });
   describe('.listThemes()', () => {
     it('should return an array of theme names', () => {
       const themes = hljs.listThemes();
@@ -165,6 +183,284 @@ describe('theme manager', () => {
       hljs.currentThemeName().should.equal('track-test');
       hljs.unregisterTheme('track-test');
       hljs.currentThemeName().should.equal('default');
+    });
+  });
+
+  describe('.onThemeChange() / .offThemeChange()', () => {
+    it('should trigger change event when theme changes', () => {
+      let eventData = null;
+      const handler = (data) => { eventData = data; };
+
+      hljs.onThemeChange(handler);
+      hljs.setTheme('github');
+
+      should(eventData).not.be.null();
+      eventData.themeName.should.equal('github');
+      eventData.theme.name.should.equal('github');
+      should(eventData.previousTheme).not.be.undefined();
+      should(eventData.previousThemeName).not.be.undefined();
+
+      hljs.offThemeChange(handler);
+      eventData = null;
+      hljs.setTheme('monokai');
+      should(eventData).be.null();
+    });
+
+    it('should not trigger change event when setting same theme', () => {
+      hljs.setTheme('github');
+      let callCount = 0;
+      const handler = () => { callCount++; };
+
+      hljs.onThemeChange(handler);
+      hljs.setTheme('github');
+      callCount.should.equal(0);
+
+      hljs.setTheme('monokai');
+      callCount.should.equal(1);
+
+      hljs.offThemeChange(handler);
+    });
+  });
+
+  describe('.onThemeRegister() / .offThemeRegister()', () => {
+    it('should trigger register event when theme is registered', () => {
+      let eventData = null;
+      const handler = (data) => { eventData = data; };
+
+      hljs.onThemeRegister(handler);
+      const theme = hljs.registerTheme('register-event-test', '/test.css');
+
+      should(eventData).not.be.null();
+      eventData.theme.should.equal(theme);
+      eventData.theme.name.should.equal('register-event-test');
+
+      hljs.offThemeRegister(handler);
+    });
+  });
+
+  describe('.onThemeUnregister() / .offThemeUnregister()', () => {
+    it('should trigger unregister event when theme is unregistered', () => {
+      let eventData = null;
+      const handler = (data) => { eventData = data; };
+
+      hljs.registerTheme('unregister-event-test', '/test.css');
+      hljs.onThemeUnregister(handler);
+      const result = hljs.unregisterTheme('unregister-event-test');
+
+      should(eventData).not.be.null();
+      result.should.be.true();
+      eventData.wasCurrent.should.be.false();
+      eventData.theme.name.should.equal('unregister-event-test');
+
+      hljs.offThemeUnregister(handler);
+    });
+
+    it('should indicate wasCurrent when unregistering active theme', () => {
+      let eventData = null;
+      const handler = (data) => { eventData = data; };
+
+      hljs.registerTheme('current-unregister-test', '/test.css');
+      hljs.setTheme('current-unregister-test');
+      hljs.onThemeUnregister(handler);
+      hljs.unregisterTheme('current-unregister-test');
+
+      should(eventData).not.be.null();
+      eventData.wasCurrent.should.be.true();
+      hljs.currentThemeName().should.equal('default');
+
+      hljs.offThemeUnregister(handler);
+    });
+  });
+
+  describe('localStorage persistence', () => {
+    it('should persist custom themes to localStorage', () => {
+      if (typeof localStorage === 'undefined') return;
+
+      hljs.registerTheme('persisted-theme', {
+        path: '/persisted.css',
+        displayName: 'Persisted Theme',
+        author: 'Test'
+      });
+      hljs.setTheme('persisted-theme');
+
+      const saved = localStorage.getItem(STORAGE_KEY);
+      should(saved).not.be.null();
+
+      const parsed = JSON.parse(saved);
+      should(parsed['persisted-theme']).not.be.undefined();
+      parsed['persisted-theme'].name.should.equal('persisted-theme');
+      parsed['persisted-theme'].displayName.should.equal('Persisted Theme');
+      parsed['persisted-theme'].author.should.equal('Test');
+      parsed['persisted-theme'].isBuiltin.should.be.false();
+
+      const savedCurrent = localStorage.getItem(STORAGE_CURRENT_KEY);
+      savedCurrent.should.equal('persisted-theme');
+    });
+
+    it('should remove theme from localStorage when unregistered', () => {
+      if (typeof localStorage === 'undefined') return;
+
+      hljs.registerTheme('to-remove', '/remove.css');
+      hljs.unregisterTheme('to-remove');
+
+      const saved = localStorage.getItem(STORAGE_KEY);
+      const parsed = JSON.parse(saved);
+      should(parsed['to-remove']).be.undefined();
+    });
+
+    it('should not persist builtin themes', () => {
+      if (typeof localStorage === 'undefined') return;
+
+      hljs.setTheme('github');
+      const saved = localStorage.getItem(STORAGE_KEY);
+      const parsed = JSON.parse(saved || '{}');
+      should(parsed['github']).be.undefined();
+    });
+
+    it('.clearPersistentThemes() should clear all persisted data', () => {
+      if (typeof localStorage === 'undefined') return;
+
+      hljs.registerTheme('clear-test', '/clear.css');
+      hljs.setTheme('clear-test');
+      should(localStorage.getItem(STORAGE_KEY)).not.be.null();
+      should(localStorage.getItem(STORAGE_CURRENT_KEY)).not.be.null();
+
+      hljs.clearPersistentThemes();
+      should(localStorage.getItem(STORAGE_KEY)).be.null();
+      should(localStorage.getItem(STORAGE_CURRENT_KEY)).be.null();
+    });
+  });
+
+  describe('auto rehighlight on theme change', () => {
+    it('should rehighlight all code blocks when theme changes', () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+      const { JSDOM } = require('jsdom');
+      const dom = new JSDOM(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <link rel="stylesheet" href="styles/default.css">
+        </head>
+        <body>
+          <pre><code class="language-javascript">const x = 1;</code></pre>
+          <pre><code class="language-python">x = 1</code></pre>
+        </body>
+        </html>
+      `);
+
+      global.document = dom.window.document;
+      global.window = dom.window;
+      global.HTMLElement = dom.window.HTMLElement;
+
+      try {
+        hljs.highlightAll();
+
+        const blocks = document.querySelectorAll('pre code');
+        blocks.forEach(block => {
+          block.dataset.highlighted.should.equal('yes');
+          block.innerHTML.should.containEql('hljs');
+        });
+
+        const initialHTML = blocks[0].innerHTML;
+        should(initialHTML).containEql('hljs');
+
+        hljs.setTheme('monokai');
+
+        blocks.forEach(block => {
+          block.dataset.highlighted.should.equal('yes');
+          block.innerHTML.should.containEql('hljs');
+        });
+      } finally {
+        delete global.document;
+        delete global.window;
+        delete global.HTMLElement;
+      }
+    });
+
+    it('should clear dataset.highlighted before rehighlighting', () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+      const { JSDOM } = require('jsdom');
+      const dom = new JSDOM(`
+        <!DOCTYPE html>
+        <html>
+        <body>
+          <pre><code class="language-javascript">const y = 2;</code></pre>
+        </body>
+        </html>
+      `);
+
+      global.document = dom.window.document;
+      global.window = dom.window;
+      global.HTMLElement = dom.window.HTMLElement;
+
+      try {
+        hljs.highlightAll();
+        const block = document.querySelector('pre code');
+        const originalHighlighted = block.dataset.highlighted;
+        should(originalHighlighted).equal('yes');
+
+        let cleared = false;
+        const originalHighlightElement = hljs.highlightElement;
+        hljs.highlightElement = function(el) {
+          if (el === block && el.dataset.highlighted !== 'yes') {
+            cleared = true;
+          }
+          return originalHighlightElement.call(hljs, el);
+        };
+
+        hljs.setTheme('github');
+        cleared.should.be.true();
+
+        hljs.highlightElement = originalHighlightElement;
+      } finally {
+        delete global.document;
+        delete global.window;
+        delete global.HTMLElement;
+      }
+    });
+
+    it('should not rehighlight when setting the same theme', () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+      const { JSDOM } = require('jsdom');
+      const dom = new JSDOM(`
+        <!DOCTYPE html>
+        <html>
+        <body>
+          <pre><code class="language-javascript">const z = 3;</code></pre>
+        </body>
+        </html>
+      `);
+
+      global.document = dom.window.document;
+      global.window = dom.window;
+      global.HTMLElement = dom.window.HTMLElement;
+
+      try {
+        hljs.setTheme('default');
+        hljs.highlightAll();
+
+        let highlightCallCount = 0;
+        const originalHighlightAll = hljs.highlightAll;
+        hljs.highlightAll = function() {
+          highlightCallCount++;
+          return originalHighlightAll.call(hljs);
+        };
+
+        hljs.setTheme('default');
+        highlightCallCount.should.equal(0);
+
+        hljs.setTheme('github');
+        highlightCallCount.should.be.greaterThan(0);
+
+        hljs.highlightAll = originalHighlightAll;
+      } finally {
+        delete global.document;
+        delete global.window;
+        delete global.HTMLElement;
+      }
     });
   });
 });

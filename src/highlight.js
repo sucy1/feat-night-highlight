@@ -993,6 +993,22 @@ const HLJS = function(hljs) {
     return highlightElement(el);
   }
 
+  function rehighlightAll() {
+    if (typeof document === 'undefined') return;
+
+    const blocks = document.querySelectorAll(options.cssSelector);
+    blocks.forEach((block) => {
+      if (block instanceof HTMLElement && block.dataset.highlighted) {
+        delete block.dataset.highlighted;
+      }
+    });
+    highlightAll();
+  }
+
+  themeManager.on('change', () => {
+    rehighlightAll();
+  });
+
   /* Interface definition */
   Object.assign(hljs, {
     highlight,
@@ -1018,7 +1034,14 @@ const HLJS = function(hljs) {
     unregisterTheme: themeManager.unregisterTheme,
     listThemes: themeManager.listThemes,
     getTheme: themeManager.getTheme,
-    currentThemeName: themeManager.currentThemeName
+    currentThemeName: themeManager.currentThemeName,
+    onThemeChange: themeManager.on.bind(themeManager, 'change'),
+    offThemeChange: themeManager.off.bind(themeManager, 'change'),
+    onThemeRegister: themeManager.on.bind(themeManager, 'register'),
+    offThemeRegister: themeManager.off.bind(themeManager, 'register'),
+    onThemeUnregister: themeManager.on.bind(themeManager, 'unregister'),
+    offThemeUnregister: themeManager.off.bind(themeManager, 'unregister'),
+    clearPersistentThemes: themeManager.clearPersistentThemes
   });
 
   hljs.debugMode = function() { SAFE_MODE = false; };

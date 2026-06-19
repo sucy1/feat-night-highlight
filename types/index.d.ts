@@ -28,6 +28,16 @@ declare module 'highlight.js' {
         capture?: boolean
     }
 
+    export interface ThemeDefinition {
+        name: string
+        isBuiltin: boolean
+        path?: string
+        styleText?: string
+        displayName?: string
+        author?: string
+        description?: string
+    }
+
     interface PublicApi {
         highlight(code: string, options: HighlightOptions): HighlightResult
         /** @deprecated use `highlight(code, {language: ..., ignoreIllegals: ...})` */
@@ -48,6 +58,12 @@ declare module 'highlight.js' {
         inherit: <T>(original: T, ...args: Record<string, any>[]) => T
         addPlugin: (plugin: HLJSPlugin) => void
         removePlugin: (plugin: HLJSPlugin) => void
+        setTheme: (name: string) => ThemeDefinition
+        registerTheme: (name: string, definition: string | Partial<ThemeDefinition>) => ThemeDefinition
+        unregisterTheme: (name: string) => boolean
+        listThemes: () => string[]
+        getTheme: (name: string) => ThemeDefinition | undefined
+        currentThemeName: () => string
         debugMode: () => void
         safeMode: () => void
         versionString: string

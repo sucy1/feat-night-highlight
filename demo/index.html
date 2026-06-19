@@ -27,12 +27,26 @@
       <% }); %>
     </ul>
     <h2>Themes</h2>
+    <div class="current-theme-info">
+      Current: <span id="current-theme-name">default</span>
+    </div>
     <ul class="styles">
-      <li><a class="current" href="#default">Default</a></li>
+      <li><a class="current" href="#default" data-theme-name="default">Default</a></li>
       <% styles.forEach(({name}) => {%>
-      <li><a href="#<%= name %>"><%= name %></a></li>
+      <li><a href="#<%= name %>" data-theme-name="<%= name %>"><%= name %></a></li>
       <% }); %>
     </ul>
+    <section class="theme-api-demo">
+      <h2>Theme API Demo</h2>
+      <div class="api-controls">
+        <select id="theme-selector" title="Select theme via API"></select>
+        <button id="set-theme-btn" type="button">setTheme()</button>
+      </div>
+      <div class="api-info">
+        <p>listThemes(): <span id="theme-count">0</span> themes available</p>
+        <p>getTheme(): <span id="theme-info"></span></p>
+      </div>
+    </section>
   </aside>
 
   <main>

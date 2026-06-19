@@ -121,6 +121,75 @@ aside ul a.current:before {
   left: 0;
 }
 
+.current-theme-info {
+  background: #4d0607;
+  border-radius: 4px;
+  font-size: 90%;
+  margin: 0 0 0.5em 1em;
+  padding: 4px 8px;
+}
+
+#current-theme-name {
+  font-weight: bold;
+}
+
+.theme-api-demo {
+  border-top: 1px solid #7f5555;
+  margin-top: 1em;
+  padding-top: 1em;
+}
+
+.theme-api-demo h2 {
+  font-size: 100%;
+  margin: 0 0 0.5em 0;
+}
+
+.api-controls {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 0.5em;
+}
+
+.api-controls select {
+  background: #4d0607;
+  border: 1px solid #7f5555;
+  border-radius: 3px;
+  color: #f0f0f0;
+  flex: 1;
+  font-size: 85%;
+  padding: 4px;
+}
+
+.api-controls button {
+  background: #7f5555;
+  border: 1px solid #926868;
+  border-radius: 3px;
+  color: #f0f0f0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 85%;
+  padding: 4px 10px;
+}
+
+.api-controls button:hover {
+  background: #926868;
+}
+
+.api-info {
+  font-size: 80%;
+  line-height: 1.5;
+}
+
+.api-info p {
+  margin: 0.2em 0;
+  word-break: break-all;
+}
+
+.api-info span {
+  color: #f5d7d7;
+  font-family: Consolas, Monaco, monospace;
+}
+
 main {
   margin-left: 18em;
   min-width: 36em;

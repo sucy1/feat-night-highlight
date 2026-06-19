@@ -14,6 +14,7 @@ import { compileLanguage } from './lib/mode_compiler.js';
 import * as packageJSON from '../package.json';
 import * as logger from "./lib/logger.js";
 import HTMLInjectionError from "./lib/html_injection_error.js";
+import themeManager from "./lib/theme_manager.js";
 
 
 /**
@@ -1011,7 +1012,13 @@ const HLJS = function(hljs) {
     autoDetection,
     inherit,
     addPlugin,
-    removePlugin
+    removePlugin,
+    setTheme: themeManager.setTheme,
+    registerTheme: themeManager.registerTheme,
+    unregisterTheme: themeManager.unregisterTheme,
+    listThemes: themeManager.listThemes,
+    getTheme: themeManager.getTheme,
+    currentThemeName: themeManager.currentThemeName
   });
 
   hljs.debugMode = function() { SAFE_MODE = false; };
